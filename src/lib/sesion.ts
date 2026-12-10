@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { cache } from 'react'
 
 import type { Database } from '@/lib/database.types'
 import { crearClienteServidor } from '@/lib/supabase/servidor'
@@ -13,23 +14,28 @@ export type Staff = {
   estacion_id: string | null
 }
 
-/** El staff que tiene la sesión actual, o null si no hay sesión o no es staff activo. */
-export async function staffActual(): Promise<Staff | null> {
+/**
+ * El staff que tiene la sesión actual, o null si no hay sesión o no es staff activo.
+ *
+ * Una vez por request (`cache`): el layout y la página la piden los dos, y cada pedida eran
+ * dos consultas más a Supabase. `getClaims` valida el token sin ir al servidor de Auth
+ * cuando el proyecto firma con llaves asimétricas; si no, hace la misma consulta de antes.
+ */
+export const staffActual = cache(async (): Promise<Staff | null> => {
   const supabase = await crearClienteServidor()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return null
+  const { data: sesion } = await supabase.auth.getClaims()
+  const uid = sesion?.claims?.sub
+  if (!uid) return null
 
   const { data } = await supabase
     .from('usuarios')
     .select('id, nombre, rol, restaurante_id, estacion_id')
-    .eq('id', user.id)
+    .eq('id', uid)
     .eq('activo', true)
     .maybeSingle()
 
   return data
-}
+})
 
 /**
  * Exige sesión y, si se pasan roles, que el rol esté entre ellos. Si no cumple, redirige:

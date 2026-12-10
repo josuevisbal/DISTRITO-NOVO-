@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import {
   IconoAlerta,
@@ -13,6 +13,7 @@ import {
 import type { PedidoSeguimiento } from '@/lib/datos/pedido'
 import { pasoDe, pasosVisibles, type EstadoPedido } from '@/lib/estados'
 import { formatearPesos } from '@/lib/formato'
+import { useProgramadorRefresco } from '@/lib/realtime'
 import { crearClienteConToken } from '@/lib/supabase/token'
 import { armarMensajePedido, enlacePedidoWhatsApp } from '@/lib/mensaje-pedido'
 import { iniciarEdicion } from './acciones'
@@ -27,27 +28,22 @@ type Props = {
 export function SeguimientoCliente({ token, slug, inicial, pago }: Props) {
   const [pedido, setPedido] = useState(inicial)
 
-  // El estado avanza en cocina/caja, no aquí. Se relee del servidor cada 15 s: la verdad
-  // vive en Supabase y nunca se calcula desde el reloj del navegador.
-  useEffect(() => {
-    const supabase = crearClienteConToken(token)
-    let vivo = true
-
-    async function refrescar() {
+  // El estado avanza en cocina/caja, no aquí. Se relee del servidor cada 20 s: la verdad
+  // vive en Supabase y nunca se calcula desde el reloj del navegador. Con la pantalla
+  // oculta no consulta (al volver, sí), y cuando el pedido terminó deja de preguntar.
+  const terminado = ['entregado', 'cerrado', 'anulado'].includes(pedido.estado)
+  const [supabase] = useState(() => crearClienteConToken(token))
+  useProgramadorRefresco(
+    async () => {
       const { data } = await supabase
         .from('pedidos')
         .select('estado, subtotal, domicilio, total, monto_exacto, codigo_pago')
         .eq('token', token)
         .maybeSingle()
-      if (vivo && data) setPedido((prev) => ({ ...prev, ...data }))
-    }
-
-    const id = setInterval(refrescar, 15000)
-    return () => {
-      vivo = false
-      clearInterval(id)
-    }
-  }, [token])
+      if (data) setPedido((prev) => ({ ...prev, ...data }))
+    },
+    terminado ? undefined : 20000,
+  )
 
   const estado = pedido.estado as EstadoPedido
   const anulado = estado === 'anulado'

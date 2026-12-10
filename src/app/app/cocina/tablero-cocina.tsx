@@ -14,7 +14,7 @@ import {
 import { obtenerTema, obtenerTemaOperacion, variablesTema } from '@/config/tema'
 import { calcularCronometro, formatearRestante, type Semaforo } from '@/lib/cronometro'
 import { capitalizarNombre } from '@/lib/formato'
-import { crearClienteNavegador } from '@/lib/supabase/navegador'
+import { useRefrescarEnCambios } from '@/lib/realtime'
 import { cambiarDisponibilidad, marcarRondaCocina } from '../acciones'
 
 export type ItemComanda = {
@@ -129,25 +129,9 @@ export function TableroCocina({
 
   const [enLinea, setEnLinea] = useState(true)
 
-  // Realtime + reintento periódico: un pedido nuevo aparece solo, sin recargar.
-  // Si la conexión se cae, se avisa y se sigue reintentando.
-  useEffect(() => {
-    const supabase = crearClienteNavegador()
-    const canal = supabase
-      .channel('cocina-comandas')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'comandas' }, () =>
-        router.refresh(),
-      )
-      .subscribe((estado) => {
-        setEnLinea(estado === 'SUBSCRIBED')
-      })
-
-    const id = setInterval(() => router.refresh(), 15000)
-    return () => {
-      supabase.removeChannel(canal)
-      clearInterval(id)
-    }
-  }, [router])
+  // Realtime + red de seguridad: un pedido nuevo aparece solo, sin recargar. Si la conexión
+  // se cae, se avisa y se refresca cada 15 s hasta que vuelva; conectada, cada minuto.
+  useRefrescarEnCambios(['comandas'], { intervaloMs: 15000, alConectar: setEnLinea })
 
   // Respuesta óptimista: el estado local pisa al del servidor apenas el cocinero toca,
   // y el servidor confirma detrás. Si la acción falla, se revierte y se reintenta a mano.

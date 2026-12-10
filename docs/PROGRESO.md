@@ -1675,3 +1675,26 @@ columnas nuevas de `categorias`: correr la migración antes de desplegar.**
 
 Probado en Postgres local: sin la política el domiciliario ve 0 pagos; con ella ve el cobro
 de su pedido y el del mostrador, y no el de otro domiciliario.
+
+## Menos registros en Supabase (Log Ingestion por encima del plan gratis)
+
+El proyecto iba en 1,36 GB de registros con 1 GB incluido. Casi todo eran consultas
+repetidas de las pantallas abiertas todo el día, no tráfico de clientes:
+
+- **Refresco más fino** (`src/lib/realtime.ts`, `useProgramadorRefresco`): caja, mesero,
+  cocina, domicilios y el tablero refrescaban cada 15–20 s aunque Realtime ya avisara de
+  cada cambio, y seguían haciéndolo con el celular bloqueado. Ahora: con Realtime
+  conectado, la red de seguridad va cada minuto (si se cae, vuelve a 15–20 s); con la
+  pantalla oculta no consulta y al volver refresca una vez; una ráfaga de cambios es un
+  solo refresco. Cocina usa el mismo hook.
+- **Seguimiento del comensal:** cada 20 s, nada con la pantalla oculta, y deja de
+  preguntar cuando el pedido terminó (entregado, cerrado o anulado).
+- **Sesión una vez por request:** `staffActual` va con `cache()`; layout y página la
+  pedían por separado (dos consultas a Auth y dos a `usuarios` por refresco). Usa
+  `getClaims`, que valida el token sin ir a Auth si el proyecto firma con llaves
+  asimétricas.
+- **Middleware solo en `/app`:** la carta y el seguimiento no tienen sesión; ya no pasan
+  por Auth en cada visita.
+
+Probado en navegador: tres avisos seguidos dan un refresco, con la pantalla oculta no
+consulta y al volver refresca una vez.
