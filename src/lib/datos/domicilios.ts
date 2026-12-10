@@ -31,7 +31,14 @@ export async function cargarEntregas(
   return (data ?? []).map((p) => {
     // Lo que falta por pagar, medio por medio. Con pago dividido el domiciliario cobra
     // solo su parte en efectivo; la otra la transfiere el cliente y la verifica caja.
-    const pendientes = (p.pagos ?? []).filter((g) => g.estado === 'pendiente')
+    // Un domicilio sin ninguna fila en `pagos` no está pago: falta el desglose (o la base
+    // no deja leerlo). Antes salía en verde "Ya está pago · No cobrar" y el domiciliario
+    // no cobraba. Ante la duda, se cobra el total por el medio que escogió el cliente.
+    const filas = p.pagos ?? []
+    const pendientes =
+      filas.length > 0
+        ? filas.filter((g) => g.estado === 'pendiente')
+        : [{ estado: 'pendiente', medio: p.medio_pago === 'transferencia' ? 'transferencia' : 'efectivo', monto: p.total }]
     const sumar = (medio: string) =>
       pendientes.filter((g) => g.medio === medio).reduce((s, g) => s + g.monto, 0)
     const efectivoPendiente = sumar('efectivo')

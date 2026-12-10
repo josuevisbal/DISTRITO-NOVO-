@@ -1659,3 +1659,19 @@ columnas nuevas de `categorias`: correr la migración antes de desplegar.**
   dueño ya haya subido. En la carta de prueba quedan 66 de 84 con foto; los 18 restantes
   son bebidas de marca (gaseosas, aguas, jugos en caja), que no llevan foto de otra marca.
   El dueño puede cambiar cualquiera desde el panel.
+
+## Domicilio en efectivo salía "Ya está pago · No cobrar"
+
+- **Causa:** la tabla `pagos` solo la podían leer caja y administración (RLS `caja_pagos`).
+  El domiciliario pedía `pagos(estado, medio, monto)` y la base le devolvía la lista vacía:
+  sin pendientes, la tarjeta pintaba el recuadro verde "Ya está pago · No cobrar" en TODOS
+  los domicilios, incluidos los de efectivo (reportado con el pedido #4575). El admin, en
+  monitoreo, sí lo veía bien, por eso no saltaba en las pruebas con esa cuenta.
+- **Arreglo en la base:** política `domi_pagos`, de solo lectura, para los pagos de los
+  pedidos que el domiciliario ya ve (los suyos y los del mostrador sin dueño). Los de otro
+  domiciliario siguen ocultos. Migración en `supabase/historial/domiciliario-ve-cobro.sql`.
+- **Red de seguridad en la pantalla:** un domicilio sin ninguna fila en `pagos` ya no se da
+  por pagado: se cobra el total por el medio que escogió el cliente.
+
+Probado en Postgres local: sin la política el domiciliario ve 0 pagos; con ella ve el cobro
+de su pedido y el del mostrador, y no el de otro domiciliario.

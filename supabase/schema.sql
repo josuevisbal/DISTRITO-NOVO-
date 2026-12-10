@@ -2296,6 +2296,20 @@ drop policy if exists domi_ped_upd on pedidos;
 create policy domi_ped_upd on pedidos for update to authenticated
   using (mi_rol() = 'domicilio' and domiciliario_id = auth.uid());
 
+-- El domiciliario lee los pagos de los pedidos que ve: sin esto no sabe cuánto cobrar en
+-- la puerta y todo le sale como "ya está pago".
+drop policy if exists domi_pagos on pagos;
+create policy domi_pagos on pagos for select to authenticated
+  using (
+    mi_rol() = 'domicilio'
+    and exists (
+      select 1 from pedidos p
+       where p.id = pedido_id
+         and p.restaurante_id = mi_restaurante()
+         and (p.domiciliario_id = auth.uid() or (p.domiciliario_id is null and p.estado = 'en_despacho'))
+    )
+  );
+
 -- caja
 drop policy if exists caja_pagos on pagos;
 create policy caja_pagos on pagos for all to authenticated
